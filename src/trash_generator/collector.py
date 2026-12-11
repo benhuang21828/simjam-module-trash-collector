@@ -65,7 +65,8 @@ GRASP_SWEET_SPOT_BX_M = 0.52
 GRASP_SWEET_SPOT_BY_M = 0.18
 CARRY_POSE_MM = (420.0, 220.0, 740.0)
 HOVER_CLEARANCE_MM = 90.0
-CARTON_MIN_GRASP_Z_MM = 45.0
+CARTON_MIN_GRASP_Z_MM = 60.0  # grab higher on the 82 mm box so the jaws do not land on its top
+CARTON_MIN_BUDGET_LEFT_S = 90.0
 RETRY_BACK_OFFSET_MM = -12.0  # retry nudge along base-x (single-view depth biases targets away from the camera)
 TORSO_CARRY_MM = 340.0  # pure vertical prismatic lift (0..350 mm), zero wrist whip!
 PRE_BIN_STANDOFF_WORLD = (1.60, 0.47, 0.0)  # 1.15 m before bin wall: full 0.85 m arm arc stays 30 cm clear!
@@ -145,7 +146,8 @@ CATEGORY_PRIORITY = {"soda_can": 0, "water_bottle": 0, "paper_ball": 0, "coffee_
 
 # Cartons: 0/12 grasps succeeded and both observed base flings (odometry jumps of tens of metres)
 # happened while grabbing a carton, so they are skipped to protect the sidewalk-safety requirement.
-SKIP_CATEGORIES = frozenset({"snack_carton"})
+# Experiment (v0.0.13): exactly one carton (the one nearest the start) is tried, last, with one attempt.
+SKIP_CATEGORIES: frozenset = frozenset()
 
 
 AttemptT = Tuple[float, float, float]
@@ -199,8 +201,10 @@ class GraspMemory:
 
 def order_queue(items: Sequence[Any]) -> List[Any]:
     """Easy categories first (cans, bottles, paper), then cups; nearest to the bin first within a tier."""
+    cartons = sorted((d for d in items if d.category == "snack_carton"), key=lambda d: d.grasp_xyz_m[0])
+    keep_carton = {id(cartons[0])} if cartons else set()
     return sorted(
-        (d for d in items if d.category not in SKIP_CATEGORIES),
+        (d for d in items if d.category not in SKIP_CATEGORIES and (d.category != "snack_carton" or id(d) in keep_carton)),
         key=lambda d: (
             CATEGORY_PRIORITY.get(d.category, 1),
             math.hypot(d.grasp_xyz_m[0] - BIN_CENTER_XY_M[0], d.grasp_xyz_m[1] - BIN_CENTER_XY_M[1]),
@@ -828,6 +832,8 @@ class TiagoTrashCollector:
         base_attempts = grasp_attempts(refined.category, refined.toppled, base_theta)
         attempts = self.memory.ordered_attempts(refined.category, base_attempts)
         if refined.category == "snack_carton":
+            attempts = attempts[:1]  # single cautious attempt: cartons are suspected of causing base flings
+        if refined.category == "snack_carton":
             wz_mm = max(wz_mm, CARTON_MIN_GRASP_Z_MM)
 
         grabbed = False
@@ -875,7 +881,12 @@ class TiagoTrashCollector:
             await self.get_base_pose_m_rad()
             await self.left_gripper.grab()
             await asyncio.sleep(0.75)
-            holding_ground = (await self.left_gripper.is_holding_something()).is_holding_something
+            hold_reply = await self.left_gripper.is_holding_something()
+            holding_ground = hold_reply.is_holding_something
+            LOGGER.info(
+                "Grab %s target=(%.0f, %.0f, %.0f) mm theta=%.0f holding=%s meta=%s",
+                refined.category, wx_mm, wy_mm, wz_mm, theta_deg, holding_ground, getattr(hold_reply, "meta", None),
+            )
             await self.get_base_pose_m_rad()  # detect a fling right where it happens
             if not holding_ground:
                 LOGGER.warning("Grab miss on ground for %s (attempt %d, theta=%.0f deg)", refined.category, attempt_idx + 1, theta_deg)
@@ -1025,6 +1036,9 @@ class TiagoTrashCollector:
             if (time.monotonic() - t0) > max_duration_s:
                 errors.append(f"time budget ({max_duration_s:.0f}s) exceeded after {attempted}/{len(queue)} items")
                 break
+            if item.category == "snack_carton" and (time.monotonic() - t0) > max_duration_s - CARTON_MIN_BUDGET_LEFT_S:
+                LOGGER.info("Skipping carton: less than %.0f s of budget left", CARTON_MIN_BUDGET_LEFT_S)
+                continue
             attempted += 1
             try:
                 ok = await self.pick_and_bin_one(
@@ -1058,7 +1072,7 @@ class TiagoTrashCollector:
                 await self.drive_to_pose(0.0, 0.0, 0.0, carrying=False)
                 remaining = await self.scan_sidewalk(expected_count=target_count - picked)
                 LOGGER.info("Closed-loop recovery scan found %d remaining item(s)", len(remaining))
-                for item in order_queue(remaining)[: max(0, target_count - picked)]:
+                for item in [d for d in order_queue(remaining) if d.category != "snack_carton"][: max(0, target_count - picked)]:
                     if (time.monotonic() - t0) > max_duration_s:
                         break
                     attempted += 1

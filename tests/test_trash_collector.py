@@ -228,7 +228,7 @@ def test_order_queue_priority():
 
     items = [N(category="snack_carton", grasp_xyz_m=(0.9, 0, 0)), N(category="coffee_cup", grasp_xyz_m=(1.0, 0, 0)),
              N(category="soda_can", grasp_xyz_m=(2.0, 0, 0)), N(category="water_bottle", grasp_xyz_m=(1.2, 0, 0))]
-    assert [i.category for i in order_queue(items)] == ["soda_can", "water_bottle", "coffee_cup"]  # cartons skipped, nearest bin first
+    assert [i.category for i in order_queue(items)] == ["soda_can", "water_bottle", "coffee_cup", "snack_carton"]  # one carton last, nearest bin first
 
 
 def test_choose_safe_heading_turns_away_from_curb():
@@ -277,3 +277,14 @@ def test_grasp_memory():
     assert not m.should_skip_item("coffee_cup", 2.0, 0.3)
     # a fresh memory (new run) forgets everything
     assert GraspMemory().ordered_attempts("coffee_cup", base) == base
+
+
+def test_order_queue_keeps_single_nearest_carton_last():
+    from types import SimpleNamespace as N
+    from trash_generator.collector import order_queue
+
+    items = [N(category="snack_carton", grasp_xyz_m=(1.27, 0.25, 0)), N(category="snack_carton", grasp_xyz_m=(0.96, 0.39, 0)),
+             N(category="soda_can", grasp_xyz_m=(1.5, 0, 0))]
+    out = order_queue(items)
+    assert [i.category for i in out] == ["soda_can", "snack_carton"]
+    assert out[-1].grasp_xyz_m[0] == 0.96
