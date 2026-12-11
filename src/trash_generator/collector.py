@@ -401,7 +401,7 @@ class TiagoTrashCollector:
         linear_speed_mm_s: float = 480.0,
         angular_speed_deg_s: float = 55.0,
         carry_linear_speed_mm_s: float = 240.0,
-        carry_angular_speed_deg_s: float = 28.0,
+        carry_angular_speed_deg_s: float = 18.0,
         label_hook: Optional[Callable[[List[DetectedTrash], Optional[bytes]], Any]] = None,
     ) -> None:
         self.world = world
@@ -788,7 +788,8 @@ class TiagoTrashCollector:
             LOGGER.warning("Skipping %s: missed twice already (left to recovery pass)", item.category)
             return False
         await self.left_gripper.open()
-        await self.park_right_arm()
+        # Right arm is parked once per run (run_collection) and again on joint-range errors; re-parking
+        # before every item cost up to 30 s per timeout.
         bx_m, by_m, cyaw = await self.get_base_pose_m_rad()
         # Only tuck if gripper is low (at reset it starts folded at z=576 mm; after drop it's at 760 mm)
         try:
@@ -943,6 +944,11 @@ class TiagoTrashCollector:
         still_over_rim = (await self.left_gripper.is_holding_something()).is_holding_something
         LOGGER.info("Raised over bin rim with %s: is_holding=%s", refined.category, still_over_rim)
 
+        if not still_over_rim:
+            LOGGER.warning("Lost %s before the bin advance; skipping the drop", refined.category)
+            self.memory.record_item_miss(item.category, item.grasp_xyz_m[0], item.grasp_xyz_m[1])
+            return False
+
         # Slide base smoothly forward 260 mm so the high gripper sits dead center over nyc_trash_can
         px, py, pyaw = await self.get_base_pose_m_rad()
         if abs(math.degrees(wrap_pi(pyaw))) >= 8.0 or not (1.5 < px < 1.7):
@@ -998,6 +1004,7 @@ class TiagoTrashCollector:
         self._last_pose = None
         self._safety_enabled = True
         self.memory = GraspMemory()  # no cross-run state
+        await self.park_right_arm()
         aborted = False
         recoveries = 0
 
