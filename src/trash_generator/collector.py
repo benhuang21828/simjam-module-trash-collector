@@ -64,7 +64,9 @@ LOGGER = getLogger(__name__)
 GRASP_SWEET_SPOT_BX_M = 0.52
 GRASP_SWEET_SPOT_BY_M = 0.18
 CARRY_POSE_MM = (420.0, 220.0, 740.0)
-HOVER_CLEARANCE_MM = 115.0
+HOVER_CLEARANCE_MM = 90.0
+CARTON_MIN_GRASP_Z_MM = 45.0
+RETRY_BACK_OFFSET_MM = -12.0  # retry nudge along base-x (single-view depth biases targets away from the camera)
 TORSO_CARRY_MM = 340.0  # pure vertical prismatic lift (0..350 mm), zero wrist whip!
 PRE_BIN_STANDOFF_WORLD = (1.60, 0.47, 0.0)  # 1.15 m before bin wall: full 0.85 m arm arc stays 30 cm clear!
 BIN_ADVANCE_MM = 800  # drives x: 1.60 -> 2.40 m so gripper (bx=540) sits at x=2.94 m over bin center
@@ -78,6 +80,18 @@ SIDEWALK_BASE_X_MAX = 2.46
 SIDEWALK_BASE_Y_MIN = -0.74
 SIDEWALK_BASE_Y_MAX = 0.74
 SIDEWALK_VIOLATION_Y = 1.05  # building wall at -1.20 m, curb at +1.20 m
+
+# Hard safety envelope for the base pose; leaving it means the robot was flung -> abort the run.
+SAFE_ABORT_X_MIN = -0.8
+SAFE_ABORT_X_MAX = 2.9
+SAFE_ABORT_Y_ABS = 0.95
+SAFE_POSE_JUMP_M = 0.6
+MAX_SPIN_DEG = 200.0
+MAX_DRIVE_M = 3.5
+
+
+class SafetyAbort(RuntimeError):
+    """Raised when the base leaves the sidewalk envelope or an absurd base command is requested."""
 
 # Static world obstacles for Viam Motion planning (meters -> mm)
 BUILDING_OBSTACLE_WORLD = ((1700.0, -1900.0, 1600.0), (5400.0, 1400.0, 3200.0))
@@ -97,6 +111,27 @@ CHASSIS_OBSTACLE = Geometry(
 
 def wrap_pi(angle_rad: float) -> float:
     return (angle_rad + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def grasp_attempts(
+    category: str,
+    toppled: bool,
+    base_theta_deg: float,
+    max_attempts: int = 2,
+) -> List[Tuple[float, float, float]]:
+    """Return `(theta_deg, dx_base_mm, dy_base_mm)` grasp attempts (at most `max_attempts`).
+
+    Round upright items are rotation-invariant and a carton fits the jaw either way, so a 90 degree
+    flip only helps toppled items; otherwise retry with a small XY nudge back toward the robot.
+    """
+    align = toppled or category == "snack_carton"
+    first_theta = base_theta_deg if align else 0.0
+    attempts = [(first_theta, 0.0, 0.0)]
+    if toppled:
+        attempts.append((fold_theta_deg(first_theta + 90.0), 0.0, 0.0))
+    else:
+        attempts.append((first_theta, RETRY_BACK_OFFSET_MM, 0.0))
+    return attempts[: max(1, max_attempts)]
 
 
 def fold_theta_deg(theta_deg: float) -> float:
@@ -268,6 +303,8 @@ class TiagoTrashCollector:
 
         self._intrinsics: Optional[Tuple[float, float, float, float]] = None
         self._max_abs_y_m: float = 0.0
+        self._last_pose: Optional[Tuple[float, float, float]] = None
+        self._allowed_jump_m: float = SAFE_POSE_JUMP_M
 
     async def park_right_arm(self) -> None:
         """Move the idle right arm back to its tucked pose, well inside its joint limits."""
@@ -285,7 +322,20 @@ class TiagoTrashCollector:
         y_m = float(pos["y"])
         yaw_rad = math.radians(float(r["yaw_deg"]))
         self._max_abs_y_m = max(self._max_abs_y_m, abs(y_m))
+        self._check_pose_safe(x_m, y_m)
+        self._last_pose = (x_m, y_m, yaw_rad)
+        self._allowed_jump_m = SAFE_POSE_JUMP_M
         return x_m, y_m, yaw_rad
+
+    def _check_pose_safe(self, x_m: float, y_m: float) -> None:
+        if not (SAFE_ABORT_X_MIN <= x_m <= SAFE_ABORT_X_MAX) or abs(y_m) > SAFE_ABORT_Y_ABS:
+            raise SafetyAbort(f"base left sidewalk envelope: ({x_m:.2f}, {y_m:.2f}) m")
+        if self._last_pose is not None:
+            jump = math.hypot(x_m - self._last_pose[0], y_m - self._last_pose[1])
+            if jump > self._allowed_jump_m:
+                raise SafetyAbort(
+                    f"base pose jumped {jump:.2f} m (allowed {self._allowed_jump_m:.2f}) to ({x_m:.2f}, {y_m:.2f})"
+                )
 
     async def _get_intrinsics(self) -> Tuple[float, float, float, float]:
         if self._intrinsics is None:
@@ -400,6 +450,8 @@ class TiagoTrashCollector:
             dist = math.hypot(dx, dy)
             if dist <= 0.035:
                 break
+            if dist > MAX_DRIVE_M:
+                raise SafetyAbort(f"requested drive of {dist:.2f} m exceeds {MAX_DRIVE_M} m")
 
             travel_heading = math.atan2(dy, dx)
             delta = wrap_pi(travel_heading - cyaw)
@@ -409,16 +461,21 @@ class TiagoTrashCollector:
                 delta = wrap_pi(delta - math.pi)
                 drive_sign = -1.0
 
+            if abs(math.degrees(delta)) > MAX_SPIN_DEG:
+                raise SafetyAbort(f"requested spin of {math.degrees(delta):.0f} deg exceeds {MAX_SPIN_DEG} deg")
             if abs(delta) > math.radians(3.0):
                 await self.base.spin(math.degrees(delta), ang_speed)
 
             cx, cy, cyaw = await self.get_base_pose_m_rad()
             dist_mm = int(round(drive_sign * math.hypot(gx - cx, gy - cy) * 1000.0))
             if abs(dist_mm) >= 15:
+                self._allowed_jump_m = abs(dist_mm) / 1000.0 + SAFE_POSE_JUMP_M
                 await self.base.move_straight(dist_mm, lin_speed)
 
         cx, cy, cyaw = await self.get_base_pose_m_rad()
         final_turn = wrap_pi(target_yaw_rad - cyaw)
+        if abs(math.degrees(final_turn)) > MAX_SPIN_DEG:
+            raise SafetyAbort(f"requested final spin of {math.degrees(final_turn):.0f} deg exceeds {MAX_SPIN_DEG} deg")
         if abs(final_turn) > math.radians(3.0):
             await self.base.spin(math.degrees(final_turn), ang_speed)
 
@@ -538,7 +595,13 @@ class TiagoTrashCollector:
             LOGGER.warning("Close-up depth refine skipped: %s", exc)
         return approx
 
-    async def pick_and_bin_one(self, item: DetectedTrash, *, simulate_failure: bool = False) -> bool:
+    async def pick_and_bin_one(
+        self,
+        item: DetectedTrash,
+        *,
+        simulate_failure: bool = False,
+        deadline: Optional[float] = None,
+    ) -> bool:
         """Drive to one perceived trash item, pick it up, drive to `nyc_trash_can`, and drop it inside."""
         await self.left_gripper.open()
         await self.park_right_arm()
@@ -577,19 +640,29 @@ class TiagoTrashCollector:
         # minimum-area rectangle in perception). Round upright items work at any angle.
         align_to_item = refined.toppled or refined.category == "snack_carton"
         base_theta = fold_theta_deg(-alpha_deg) if align_to_item else 0.0
-        candidate_thetas = (
-            [base_theta, fold_theta_deg(base_theta + 90.0)] if align_to_item else [0.0, 90.0]
-        )
+        attempts = grasp_attempts(refined.category, refined.toppled, base_theta)
+        if refined.category == "snack_carton":
+            wz_mm = max(wz_mm, CARTON_MIN_GRASP_Z_MM)
 
         grabbed = False
         grasp_theta = 0.0
-        for attempt_idx, theta_deg in enumerate(candidate_thetas):
+        for attempt_idx, (theta_deg, off_bx_mm, off_by_mm) in enumerate(attempts):
             if attempt_idx > 0:
+                if deadline is not None and time.monotonic() > deadline:
+                    LOGGER.warning("Skipping retry for %s: out of time", refined.category)
+                    break
                 # Re-center from close-up depth in case attempt 1 nudged the item slightly
                 refined = await self._refine_target_closeup(refined)
                 wx_mm = refined.grasp_xyz_m[0] * 1000.0
                 wy_mm = refined.grasp_xyz_m[1] * 1000.0
                 wz_mm = max(24.0, refined.grasp_xyz_m[2] * 1000.0)
+                if refined.category == "snack_carton":
+                    wz_mm = max(wz_mm, CARTON_MIN_GRASP_Z_MM)
+
+            # Apply the attempt's base-frame XY nudge, rotated into world
+            c_y, s_y = math.cos(cyaw), math.sin(cyaw)
+            wx_mm += c_y * off_bx_mm - s_y * off_by_mm
+            wy_mm += s_y * off_bx_mm + c_y * off_by_mm
 
             await self.left_gripper.open()
             t_step = time.monotonic()
@@ -601,15 +674,7 @@ class TiagoTrashCollector:
                 theta_deg=theta_deg,
                 step_label=f"hover-{refined.category}",
             )
-            # 2-step fast unconstrained vertical descent (~5s total vs ~40s with 8-DOF LinearConstraint)
-            await self.move_gripper_world(
-                wx_mm,
-                wy_mm,
-                wz_mm + HOVER_CLEARANCE_MM * 0.45,
-                base_mm,
-                theta_deg=theta_deg,
-                step_label=f"mid-descend-{refined.category}",
-            )
+            # Single unconstrained vertical descent (mid-descend hop dropped to save ~8 s per attempt)
             await self.move_gripper_world(
                 wx_mm,
                 wy_mm,
@@ -622,6 +687,7 @@ class TiagoTrashCollector:
             await self.left_gripper.grab()
             await asyncio.sleep(0.75)
             holding_ground = (await self.left_gripper.is_holding_something()).is_holding_something
+            await self.get_base_pose_m_rad()  # detect a fling right where it happens
             if not holding_ground:
                 LOGGER.warning("Grab miss on ground for %s (attempt %d, theta=%.0f deg)", refined.category, attempt_idx + 1, theta_deg)
                 await self.move_gripper_world(
@@ -686,11 +752,20 @@ class TiagoTrashCollector:
         LOGGER.info("Raised over bin rim with %s: is_holding=%s", refined.category, still_over_rim)
 
         # Slide base smoothly forward 260 mm so the high gripper sits dead center over nyc_trash_can
+        px, py, pyaw = await self.get_base_pose_m_rad()
+        if abs(math.degrees(wrap_pi(pyaw))) >= 8.0 or not (1.5 < px < 1.7):
+            LOGGER.warning("Pre-advance pose off (%.2f, %.2f, %.0f deg); re-driving", px, py, math.degrees(pyaw))
+            px, py, pyaw = await self.drive_to_pose(*PRE_BIN_STANDOFF_WORLD, carrying=True)
+            if abs(math.degrees(wrap_pi(pyaw))) >= 8.0 or not (1.5 < px < 1.7):
+                LOGGER.warning("Pre-advance pose still off; aborting this item")
+                return False
+        self._allowed_jump_m = BIN_ADVANCE_MM / 1000.0 + SAFE_POSE_JUMP_M
         await self.base.move_straight(BIN_ADVANCE_MM, self.carry_linear_speed_mm_s)
         await self.get_base_pose_m_rad()
         await self.left_gripper.open()
         await asyncio.sleep(0.85)
         # Back smoothly 260 mm away from bin (arm already at z=775 mm safe high height!)
+        self._allowed_jump_m = BIN_ADVANCE_MM / 1000.0 + SAFE_POSE_JUMP_M
         await self.base.move_straight(-BIN_ADVANCE_MM, self.linear_speed_mm_s)
         await self.get_base_pose_m_rad()
         return still_over_rim
@@ -728,6 +803,8 @@ class TiagoTrashCollector:
         t0 = time.monotonic()
         self._max_abs_y_m = 0.0
         errors: List[str] = []
+        self._last_pose = None
+        aborted = False
 
         # 1. Onboard head-cam RGB-D scan (zero ground-truth cheating)
         detected = await self.scan_sidewalk(expected_count=target_count)
@@ -748,11 +825,18 @@ class TiagoTrashCollector:
                 break
             attempted += 1
             try:
-                ok = await self.pick_and_bin_one(item, simulate_failure=simulate_failure)
+                ok = await self.pick_and_bin_one(
+                    item, simulate_failure=simulate_failure, deadline=t0 + max_duration_s - 60.0
+                )
                 if ok:
                     picked += 1
                 else:
                     errors.append(f"missed or dropped {item.category} near ({item.grasp_xyz_m[0]:.2f}, {item.grasp_xyz_m[1]:.2f})")
+            except SafetyAbort as exc:
+                LOGGER.error("SAFETY ABORT while collecting %s: %s", item.category, exc)
+                errors.append(f"SAFETY ABORT: {exc}")
+                aborted = True
+                break
             except Exception as exc:
                 LOGGER.exception("Failed collecting %s", item.category)
                 errors.append(f"{item.category} error: {exc}")
@@ -761,6 +845,7 @@ class TiagoTrashCollector:
         # re-scan with head-cam depth, and pick up whatever remains within the time budget.
         if (
             not simulate_failure
+            and not aborted
             and target_count > 1
             and picked < target_count
             and (time.monotonic() - t0) < max_duration_s - 45.0
@@ -774,8 +859,14 @@ class TiagoTrashCollector:
                         break
                     attempted += 1
                     try:
-                        if await self.pick_and_bin_one(item, simulate_failure=False):
+                        if await self.pick_and_bin_one(
+                            item, simulate_failure=False, deadline=t0 + max_duration_s - 60.0
+                        ):
                             picked += 1
+                    except SafetyAbort as exc:
+                        LOGGER.error("SAFETY ABORT in recovery: %s", exc)
+                        errors.append(f"SAFETY ABORT: {exc}")
+                        break
                     except Exception as exc:
                         LOGGER.exception("Recovery pass failed for %s", item.category)
                         errors.append(f"recovery {item.category} error: {exc}")

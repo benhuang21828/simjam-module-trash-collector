@@ -162,3 +162,59 @@ def test_min_area_rect_yaw_finds_rotated_box_faces() -> None:
     yaw = math.degrees(_min_area_rect_yaw_rad(pts @ rot.T))
     # Faces repeat every 90 degrees: 30 deg and -60 deg are the same box
     assert min(abs(yaw - 30.0), abs(yaw + 60.0)) <= 1.5
+
+
+def test_grasp_attempts_policy():
+    from trash_generator.collector import RETRY_BACK_OFFSET_MM, grasp_attempts
+
+    cup = grasp_attempts("coffee_cup", False, 33.0)
+    assert cup == [(0.0, 0.0, 0.0), (0.0, RETRY_BACK_OFFSET_MM, 0.0)]
+    carton = grasp_attempts("snack_carton", False, 33.0)
+    assert carton[0] == (33.0, 0.0, 0.0) and carton[1][0] == 33.0 and carton[1][1] != 0.0
+    toppled = grasp_attempts("soda_can", True, 10.0)
+    assert toppled[1] == (-80.0, 0.0, 0.0)
+    assert len(grasp_attempts("soda_can", True, 10.0, max_attempts=1)) == 1
+
+
+def _bare_collector(readings):
+    from trash_generator.collector import TiagoTrashCollector
+
+    class Odo:
+        def __init__(self):
+            self.seq = list(readings)
+
+        async def get_readings(self):
+            x, y, yaw = self.seq.pop(0)
+            return {"sim_position_m": {"x": x, "y": y}, "yaw_deg": yaw}
+
+    c = TiagoTrashCollector.__new__(TiagoTrashCollector)
+    c.odometry = Odo()
+    c._max_abs_y_m = 0.0
+    c._last_pose = None
+    c._allowed_jump_m = 0.6
+    return c
+
+
+def test_safety_abort_on_fling():
+    from trash_generator.collector import SafetyAbort
+
+    c = _bare_collector([(1.0, 0.0, 0.0), (-7.65, 45.2, 0.0)])
+    asyncio.run(c.get_base_pose_m_rad())
+    with pytest.raises(SafetyAbort):
+        asyncio.run(c.get_base_pose_m_rad())
+
+
+def test_safety_abort_on_jump_inside_envelope():
+    from trash_generator.collector import SafetyAbort
+
+    c = _bare_collector([(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)])
+    asyncio.run(c.get_base_pose_m_rad())
+    with pytest.raises(SafetyAbort):
+        asyncio.run(c.get_base_pose_m_rad())
+
+
+def test_allowed_drive_jump_ok():
+    c = _bare_collector([(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)])
+    asyncio.run(c.get_base_pose_m_rad())
+    c._allowed_jump_m = 1.2 + 0.6
+    assert asyncio.run(c.get_base_pose_m_rad())[0] == 1.2
