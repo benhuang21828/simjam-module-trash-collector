@@ -135,3 +135,30 @@ def test_pure_rgbd_perception_and_merge() -> None:
     assert len(dets) == 2
     assert any(d.toppled for d in dets)
     assert len(merge_detections(dets, dets)) == 2
+
+
+def test_fold_theta_keeps_jaw_yaw_in_half_turn() -> None:
+    from trash_generator.collector import fold_theta_deg
+
+    assert fold_theta_deg(0.0) == 0.0
+    assert fold_theta_deg(120.0) == -60.0
+    assert fold_theta_deg(-100.0) == 80.0
+    for t in (-270.0, -135.0, 45.0, 179.0, 300.0):
+        assert -90.0 <= fold_theta_deg(t) < 90.0
+
+
+def test_min_area_rect_yaw_finds_rotated_box_faces() -> None:
+    import math
+
+    import numpy as np
+
+    from trash_generator.perception import _min_area_rect_yaw_rad
+
+    # 46 x 56 mm carton footprint rotated by 30 degrees
+    xs, ys = np.meshgrid(np.linspace(-0.023, 0.023, 12), np.linspace(-0.028, 0.028, 14))
+    pts = np.stack([xs.ravel(), ys.ravel()], axis=1)
+    a = math.radians(30.0)
+    rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+    yaw = math.degrees(_min_area_rect_yaw_rad(pts @ rot.T))
+    # Faces repeat every 90 degrees: 30 deg and -60 deg are the same box
+    assert min(abs(yaw - 30.0), abs(yaw + 60.0)) <= 1.5

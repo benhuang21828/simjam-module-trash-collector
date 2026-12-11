@@ -83,6 +83,11 @@ SIDEWALK_VIOLATION_Y = 1.05  # building wall at -1.20 m, curb at +1.20 m
 BUILDING_OBSTACLE_WORLD = ((1700.0, -1900.0, 1600.0), (5400.0, 1400.0, 3200.0))
 BIN_OBSTACLE_WORLD = ((3000.0, 650.0, 300.0), (520.0, 520.0, 600.0))
 
+# Tucked home pose for the idle right arm (same as its config `initial_joint_positions_deg`).
+# The collector only uses the left arm; the right arm must be parked inside its joint limits,
+# otherwise motion plans fail with "joint N needs to be within range".
+RIGHT_ARM_PARK_DEG = (-6.9, 81.4, 81.4, 126.6, -6.3, -54.4, 106.6)
+
 CHASSIS_OBSTACLE = Geometry(
     center=Pose(x=0.0, y=0.0, z=200.0, o_z=1.0),
     box=RectangularPrism(dims_mm=Vector3(x=600.0, y=500.0, z=180.0)),
@@ -92,6 +97,11 @@ CHASSIS_OBSTACLE = Geometry(
 
 def wrap_pi(angle_rad: float) -> float:
     return (angle_rad + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def fold_theta_deg(theta_deg: float) -> float:
+    """Fold a gripper yaw into [-90, 90) degrees: the two jaws are symmetric every 180 degrees."""
+    return (theta_deg + 90.0) % 180.0 - 90.0
 
 
 def world_xy_to_base_mm(
@@ -224,6 +234,8 @@ class TiagoTrashCollector:
         motion: Motion,
         env_spec: EnvironmentSpec,
         trash_prop_names: Sequence[str],
+        right_arm: Optional[Arm] = None,
+        right_arm_park_deg: Sequence[float] = RIGHT_ARM_PARK_DEG,
         left_gripper_name: str = "tiago-left-gripper",
         head_cam_name: str = "head-cam",
         base_frame_name: str = "tiago-base",
@@ -240,6 +252,8 @@ class TiagoTrashCollector:
         self.head = head
         self.head_cam = head_cam
         self.left_gripper = left_gripper
+        self.right_arm = right_arm
+        self.right_arm_park_deg = [float(v) for v in right_arm_park_deg]
         self.motion = motion
         self.env_spec = env_spec
         self.trash_prop_names = list(trash_prop_names)
@@ -254,6 +268,15 @@ class TiagoTrashCollector:
 
         self._intrinsics: Optional[Tuple[float, float, float, float]] = None
         self._max_abs_y_m: float = 0.0
+
+    async def park_right_arm(self) -> None:
+        """Move the idle right arm back to its tucked pose, well inside its joint limits."""
+        if self.right_arm is None:
+            return
+        try:
+            await self.right_arm.move_to_joint_positions(JointPositions(values=self.right_arm_park_deg))
+        except Exception as exc:
+            LOGGER.warning("Parking right arm failed: %s", exc)
 
     async def get_base_pose_m_rad(self) -> Tuple[float, float, float]:
         r = await self.odometry.get_readings()
@@ -453,6 +476,9 @@ class TiagoTrashCollector:
                     raise RuntimeError(f"motion.move failed for {step_label}: {msg}") from exc
                 if "needs to be within range" in msg or "failed to find" in msg.lower():
                     LOGGER.warning("%s: retrying IK plan (%d/3): %s", step_label, attempt + 1, msg)
+                    if "needs to be within range" in msg:
+                        # Usually the idle right arm resting a hair past a joint limit
+                        await self.park_right_arm()
                     # On last retry drop linear constraint so IK still converges cleanly
                     if attempt == 1:
                         constraints = None
@@ -515,6 +541,7 @@ class TiagoTrashCollector:
     async def pick_and_bin_one(self, item: DetectedTrash, *, simulate_failure: bool = False) -> bool:
         """Drive to one perceived trash item, pick it up, drive to `nyc_trash_can`, and drop it inside."""
         await self.left_gripper.open()
+        await self.park_right_arm()
         bx_m, by_m, cyaw = await self.get_base_pose_m_rad()
         # Only tuck if gripper is low (at reset it starts folded at z=576 mm; after drop it's at 760 mm)
         try:
@@ -546,8 +573,13 @@ class TiagoTrashCollector:
         # in world XY. At theta=0 TIAGo left fingers open along +/-Y (90 deg). Setting
         # theta = -alpha rotates fingers to (90 + alpha), perpendicular to the horizontal long axis!
         alpha_deg = math.degrees(wrap_pi(refined.principal_yaw_rad - cyaw))
-        base_theta = -alpha_deg if refined.toppled else 0.0
-        candidate_thetas = [base_theta, base_theta + 90.0] if refined.toppled else [0.0, 90.0]
+        # Cartons are boxes: square the jaws to the box faces (their yaw comes from the
+        # minimum-area rectangle in perception). Round upright items work at any angle.
+        align_to_item = refined.toppled or refined.category == "snack_carton"
+        base_theta = fold_theta_deg(-alpha_deg) if align_to_item else 0.0
+        candidate_thetas = (
+            [base_theta, fold_theta_deg(base_theta + 90.0)] if align_to_item else [0.0, 90.0]
+        )
 
         grabbed = False
         grasp_theta = 0.0

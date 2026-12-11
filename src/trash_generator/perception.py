@@ -128,6 +128,32 @@ def _classify_local(
     return "coffee_cup"
 
 
+def _min_area_rect_yaw_rad(xy: np.ndarray, step_deg: float = 1.0) -> float:
+    """Yaw (radians in [-pi/4, pi/4]) of the minimum-area bounding rectangle of a 2D point cloud.
+
+    A box's faces repeat every 90 degrees, so the result is folded into [-45, 45] degrees.
+    """
+    if len(xy) < 3:
+        return 0.0
+    centered = xy - xy.mean(axis=0, keepdims=True)
+    best_area = math.inf
+    best_deg = 0.0
+    deg = 0.0
+    while deg < 90.0:
+        a = math.radians(deg)
+        c, s = math.cos(a), math.sin(a)
+        u = centered[:, 0] * c + centered[:, 1] * s
+        v = -centered[:, 0] * s + centered[:, 1] * c
+        area = float((u.max() - u.min()) * (v.max() - v.min()))
+        if area < best_area:
+            best_area = area
+            best_deg = deg
+        deg += step_deg
+    if best_deg > 45.0:
+        best_deg -= 90.0
+    return math.radians(best_deg)
+
+
 def _pca_major_yaw_rad(xy: np.ndarray) -> float:
     """Principal XY orientation angle (radians in [-pi/2, pi/2]) of a 2D point cloud."""
     if len(xy) < 3:
@@ -302,6 +328,10 @@ def detect_trash_from_rgbd(
             mean_rgb = (0.5, 0.5, 0.5)
 
         category = _classify_local(dx, dy, z_max, toppled, mean_rgb)
+        if category == "snack_carton":
+            # Boxes need their face direction, not the PCA axis (near-square footprints make PCA
+            # arbitrary). The minimum-area bounding rectangle gives the face yaw.
+            yaw_pca = _min_area_rect_yaw_rad(cpts[:, :2])
         detections.append(
             DetectedTrash(
                 cluster_id=0,

@@ -66,6 +66,7 @@ class SimJamTest(Generic, EasyResource):
     head: Arm
     head_cam: Camera
     left_gripper: Gripper
+    right_arm: Optional[Arm] = None
     motion: Motion
     env_spec: EnvironmentSpec
     generator: TrashGenerator
@@ -102,7 +103,9 @@ class SimJamTest(Generic, EasyResource):
             str(Gripper.get_resource_name(left_gripper)),
             str(Motion.get_resource_name(motion)),
         ]
-        return required, []
+        # The right arm is optional: the collector only parks it so motion plans stay valid.
+        right_arm = str(attrs.get("right_arm", "tiago-right-arm"))
+        return required, [str(Arm.get_resource_name(right_arm))]
 
     def reconfigure(self, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> None:
         attrs = struct_to_dict(config.attributes)
@@ -114,6 +117,7 @@ class SimJamTest(Generic, EasyResource):
         head_cam_name = str(attrs.get("head_cam", "head-cam"))
         left_gripper_name = str(attrs.get("left_gripper", "tiago-left-gripper"))
         motion_name = str(attrs.get("motion", "builtin"))
+        right_arm_name = str(attrs.get("right_arm", "tiago-right-arm"))
 
         self.world = dependencies[GenericComponent.get_resource_name(world_name)]  # type: ignore[assignment]
         self.base = dependencies[Base.get_resource_name(base_name)]  # type: ignore[assignment]
@@ -123,6 +127,9 @@ class SimJamTest(Generic, EasyResource):
         self.head_cam = dependencies[Camera.get_resource_name(head_cam_name)]  # type: ignore[assignment]
         self.left_gripper = dependencies[Gripper.get_resource_name(left_gripper_name)]  # type: ignore[assignment]
         self.motion = dependencies[Motion.get_resource_name(motion_name)]  # type: ignore[assignment]
+        self.right_arm = dependencies.get(Arm.get_resource_name(right_arm_name))  # type: ignore[assignment]
+        if self.right_arm is None:
+            LOGGER.warning("Right arm %r not available; it will not be parked between picks", right_arm_name)
 
         self.default_target_count = int(attrs.get("target_count", 10))
         self.default_seed = int(attrs.get("seed", 42))
@@ -152,12 +159,14 @@ class SimJamTest(Generic, EasyResource):
             left_gripper_name=left_gripper_name,
             head_cam_name=head_cam_name,
             base_frame_name=base_name,
+            right_arm=self.right_arm,
         )
 
     async def reset(self, *, seed: Optional[int] = None, randomize: bool = False) -> Dict[str, Any]:
         """Reset TIAGo++ and all 10 NYC sidewalk trash props deterministically."""
         await self.world.do_command({"command": "reset"})
         await self.left_gripper.open()
+        await self.collector.park_right_arm()
         await self.head.move_to_joint_positions(JointPositions(values=[0.0, 0.0]))
         self.last_result = None
 
