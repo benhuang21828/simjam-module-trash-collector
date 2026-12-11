@@ -99,6 +99,8 @@ class SafetyAbort(RuntimeError):
 
 # Static world obstacles for Viam Motion planning (meters -> mm)
 BUILDING_OBSTACLE_WORLD = ((1700.0, -1900.0, 1600.0), (5400.0, 1400.0, 3200.0))
+BIN_CENTER_XY_M = (3.0, 0.65)
+MAX_FLING_RECOVERIES = 2
 BIN_OBSTACLE_WORLD = ((3000.0, 650.0, 300.0), (520.0, 520.0, 600.0))
 
 # Tucked home pose for the idle right arm (same as its config `initial_joint_positions_deg`).
@@ -146,11 +148,63 @@ CATEGORY_PRIORITY = {"soda_can": 0, "water_bottle": 0, "paper_ball": 0, "coffee_
 SKIP_CATEGORIES = frozenset({"snack_carton"})
 
 
+AttemptT = Tuple[float, float, float]
+
+
+class GraspMemory:
+    """Per-run record of which grasp attempt (by XY-offset / flip kind) worked or missed per category."""
+
+    MAX_ATTEMPT_FAILS = 2
+    MAX_ITEM_MISSES = 2
+
+    def __init__(self) -> None:
+        self._last_success: Dict[str, Tuple[float, float, bool]] = {}
+        self._fails: Dict[Tuple[str, Tuple[float, float, bool]], int] = {}
+        self._item_misses: Dict[Tuple[str, int, int], int] = {}
+
+    @staticmethod
+    def key(attempt: AttemptT, base_attempts: Sequence[AttemptT]) -> Tuple[float, float, bool]:
+        _theta, dx, dy = attempt
+        is_flip = bool(base_attempts) and attempt != base_attempts[0] and dx == 0.0 and dy == 0.0
+        return (round(dx, 1), round(dy, 1), is_flip)
+
+    def record(self, category: str, attempt: AttemptT, ok: bool, base_attempts: Sequence[AttemptT] = ()) -> None:
+        k = self.key(attempt, base_attempts)
+        if ok:
+            self._last_success[category] = k
+        else:
+            self._fails[(category, k)] = self._fails.get((category, k), 0) + 1
+
+    def ordered_attempts(self, category: str, base_attempts: Sequence[AttemptT]) -> List[AttemptT]:
+        keep = [a for a in base_attempts if self._fails.get((category, self.key(a, base_attempts)), 0) < self.MAX_ATTEMPT_FAILS]
+        if not keep:
+            keep = list(base_attempts[:1])
+        good = self._last_success.get(category)
+        if good is not None:
+            keep.sort(key=lambda a: 0 if self.key(a, base_attempts) == good else 1)
+        return keep
+
+    @staticmethod
+    def _item_key(category: str, x_m: float, y_m: float) -> Tuple[str, int, int]:
+        return (category, int(round(x_m / 0.05)), int(round(y_m / 0.05)))
+
+    def record_item_miss(self, category: str, x_m: float, y_m: float) -> int:
+        k = self._item_key(category, x_m, y_m)
+        self._item_misses[k] = self._item_misses.get(k, 0) + 1
+        return self._item_misses[k]
+
+    def should_skip_item(self, category: str, x_m: float, y_m: float) -> bool:
+        return self._item_misses.get(self._item_key(category, x_m, y_m), 0) >= self.MAX_ITEM_MISSES
+
+
 def order_queue(items: Sequence[Any]) -> List[Any]:
-    """Easy categories first (cans, bottles, paper), then cups, then cartons; nearest +X within a tier."""
+    """Easy categories first (cans, bottles, paper), then cups; nearest to the bin first within a tier."""
     return sorted(
         (d for d in items if d.category not in SKIP_CATEGORIES),
-        key=lambda d: (CATEGORY_PRIORITY.get(d.category, 1), d.grasp_xyz_m[0], abs(d.grasp_xyz_m[1])),
+        key=lambda d: (
+            CATEGORY_PRIORITY.get(d.category, 1),
+            math.hypot(d.grasp_xyz_m[0] - BIN_CENTER_XY_M[0], d.grasp_xyz_m[1] - BIN_CENTER_XY_M[1]),
+        ),
     )
 
 
@@ -375,6 +429,9 @@ class TiagoTrashCollector:
         self._max_abs_y_m: float = 0.0
         self._last_pose: Optional[Tuple[float, float, float]] = None
         self._allowed_jump_m: float = SAFE_POSE_JUMP_M
+        self._safety_enabled: bool = True
+        self._last_good_pose: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.memory = GraspMemory()
 
     async def park_right_arm(self) -> None:
         """Move the idle right arm back to its tucked pose, well inside its joint limits."""
@@ -392,7 +449,9 @@ class TiagoTrashCollector:
         y_m = float(pos["y"])
         yaw_rad = math.radians(float(r["yaw_deg"]))
         self._max_abs_y_m = max(self._max_abs_y_m, abs(y_m))
-        self._check_pose_safe(x_m, y_m)
+        if self._safety_enabled:
+            self._check_pose_safe(x_m, y_m)
+            self._last_good_pose = (x_m, y_m, yaw_rad)
         self._last_pose = (x_m, y_m, yaw_rad)
         self._allowed_jump_m = SAFE_POSE_JUMP_M
         return x_m, y_m, yaw_rad
@@ -406,6 +465,38 @@ class TiagoTrashCollector:
                 raise SafetyAbort(
                     f"base pose jumped {jump:.2f} m (allowed {self._allowed_jump_m:.2f}) to ({x_m:.2f}, {y_m:.2f})"
                 )
+
+    async def recover_to_sidewalk(self) -> bool:
+        """After a fling: drive straight back to the last known good pose (no world reset), re-park the arms."""
+        gx, gy, gyaw = self._last_good_pose
+        LOGGER.warning("Fling recovery: driving back to last good pose (%.2f, %.2f)", gx, gy)
+        self._safety_enabled = False
+        try:
+            try:
+                await self.left_gripper.open()
+                await self.park_right_arm()
+            except Exception as exc:
+                LOGGER.warning("Recovery arm parking failed: %s", exc)
+            for _ in range(2):
+                await self.drive_to_pose(gx, gy, gyaw, recovery=True)
+                x, y, _yaw = await self.get_base_pose_m_rad()
+                if math.hypot(x - gx, y - gy) < 0.15:
+                    break
+        except Exception as exc:
+            LOGGER.error("Fling recovery drive failed: %s", exc)
+        finally:
+            self._safety_enabled = True
+            self._last_pose = None
+        try:
+            x, y, yaw = await self.get_base_pose_m_rad()
+            await self.move_gripper_base(*CARRY_POSE_MM, (x * 1000.0, y * 1000.0, yaw), step_label="recovery-tuck")
+        except SafetyAbort:
+            LOGGER.error("Fling recovery failed: base still outside the sidewalk")
+            return False
+        except Exception as exc:
+            LOGGER.warning("Recovery arm tuck failed: %s", exc)
+        LOGGER.info("Fling recovery complete")
+        return True
 
     async def _get_intrinsics(self) -> Tuple[float, float, float, float]:
         if self._intrinsics is None:
@@ -506,6 +597,7 @@ class TiagoTrashCollector:
         target_yaw_rad: float,
         *,
         carrying: bool = False,
+        recovery: bool = False,
     ) -> Tuple[float, float, float]:
         """Closed-loop drive to `(target_x_m, target_y_m, target_yaw_rad)` staying inside the sidewalk."""
         gx = max(SIDEWALK_BASE_X_MIN, min(SIDEWALK_BASE_X_MAX, target_x_m))
@@ -520,7 +612,7 @@ class TiagoTrashCollector:
             dist = math.hypot(dx, dy)
             if dist <= 0.035:
                 break
-            if dist > MAX_DRIVE_M:
+            if dist > MAX_DRIVE_M and not recovery:
                 raise SafetyAbort(f"requested drive of {dist:.2f} m exceeds {MAX_DRIVE_M} m")
 
             travel_heading = math.atan2(dy, dx)
@@ -531,7 +623,7 @@ class TiagoTrashCollector:
                 delta = wrap_pi(delta - math.pi)
                 drive_sign = -1.0
 
-            if abs(math.degrees(delta)) > MAX_SPIN_DEG:
+            if abs(math.degrees(delta)) > MAX_SPIN_DEG and not recovery:
                 raise SafetyAbort(f"requested spin of {math.degrees(delta):.0f} deg exceeds {MAX_SPIN_DEG} deg")
             if abs(delta) > math.radians(3.0):
                 await self.base.spin(math.degrees(delta), ang_speed)
@@ -541,7 +633,7 @@ class TiagoTrashCollector:
             if abs(dist_mm) >= 15:
                 # Never drive toward the curb/wall/corridor end: spin in place until the path is safe.
                 signed_m = dist_mm / 1000.0
-                for _fix in range(MAX_HEADING_FIXES):
+                for _fix in range(0 if recovery else MAX_HEADING_FIXES):
                     spin_rad = choose_safe_heading(cx, cy, cyaw, signed_m)
                     if spin_rad is None or abs(spin_rad) < 1e-6:
                         break
@@ -552,7 +644,7 @@ class TiagoTrashCollector:
                     )
                     await self.base.spin(math.degrees(step), ang_speed)
                     cx, cy, cyaw = await self.get_base_pose_m_rad()
-                if not path_stays_on_sidewalk(cx, cy, cyaw, signed_m):
+                if not recovery and not path_stays_on_sidewalk(cx, cy, cyaw, signed_m):
                     signed_m = max_safe_distance(cx, cy, cyaw, signed_m)
                     LOGGER.warning("No safe heading found; clamping drive to %.2f m", signed_m)
                     dist_mm = int(round(signed_m * 1000.0))
@@ -562,7 +654,7 @@ class TiagoTrashCollector:
 
         cx, cy, cyaw = await self.get_base_pose_m_rad()
         final_turn = wrap_pi(target_yaw_rad - cyaw)
-        if abs(math.degrees(final_turn)) > MAX_SPIN_DEG:
+        if abs(math.degrees(final_turn)) > MAX_SPIN_DEG and not recovery:
             raise SafetyAbort(f"requested final spin of {math.degrees(final_turn):.0f} deg exceeds {MAX_SPIN_DEG} deg")
         if abs(final_turn) > math.radians(3.0):
             await self.base.spin(math.degrees(final_turn), ang_speed)
@@ -689,8 +781,12 @@ class TiagoTrashCollector:
         *,
         simulate_failure: bool = False,
         deadline: Optional[float] = None,
+        use_memory_skip: bool = True,
     ) -> bool:
         """Drive to one perceived trash item, pick it up, drive to `nyc_trash_can`, and drop it inside."""
+        if use_memory_skip and self.memory.should_skip_item(item.category, item.grasp_xyz_m[0], item.grasp_xyz_m[1]):
+            LOGGER.warning("Skipping %s: missed twice already (left to recovery pass)", item.category)
+            return False
         await self.left_gripper.open()
         await self.park_right_arm()
         bx_m, by_m, cyaw = await self.get_base_pose_m_rad()
@@ -728,13 +824,15 @@ class TiagoTrashCollector:
         # minimum-area rectangle in perception). Round upright items work at any angle.
         align_to_item = refined.toppled or refined.category == "snack_carton"
         base_theta = fold_theta_deg(-alpha_deg) if align_to_item else 0.0
-        attempts = grasp_attempts(refined.category, refined.toppled, base_theta)
+        base_attempts = grasp_attempts(refined.category, refined.toppled, base_theta)
+        attempts = self.memory.ordered_attempts(refined.category, base_attempts)
         if refined.category == "snack_carton":
             wz_mm = max(wz_mm, CARTON_MIN_GRASP_Z_MM)
 
         grabbed = False
         grasp_theta = 0.0
         for attempt_idx, (theta_deg, off_bx_mm, off_by_mm) in enumerate(attempts):
+            cur_attempt = attempts[attempt_idx]
             if attempt_idx > 0:
                 if deadline is not None and time.monotonic() > deadline:
                     LOGGER.warning("Skipping retry for %s: out of time", refined.category)
@@ -772,6 +870,8 @@ class TiagoTrashCollector:
                 step_label=f"descend-{refined.category}",
             )
             LOGGER.info("Approach+descend %s took %.1fs (theta=%.0f deg)", refined.category, time.monotonic() - t_step, theta_deg)
+            # A fling can start while the arm jams into an item during descent: check before closing the jaws.
+            await self.get_base_pose_m_rad()
             await self.left_gripper.grab()
             await asyncio.sleep(0.75)
             holding_ground = (await self.left_gripper.is_holding_something()).is_holding_something
@@ -786,6 +886,7 @@ class TiagoTrashCollector:
                     theta_deg=theta_deg,
                     step_label="retreat-retry",
                 )
+                self.memory.record(refined.category, cur_attempt, False, base_attempts)
                 continue
 
             # Pure vertical torso-elevator lift (+255 mm straight up with ZERO arm/wrist whip!)
@@ -794,12 +895,15 @@ class TiagoTrashCollector:
             holding_lifted = (await self.left_gripper.is_holding_something()).is_holding_something
             LOGGER.info("After vertical torso lift %s (attempt %d): is_holding=%s", refined.category, attempt_idx + 1, holding_lifted)
             if holding_lifted:
+                self.memory.record(refined.category, cur_attempt, True, base_attempts)
                 grabbed = True
                 grasp_theta = theta_deg
                 break
+            self.memory.record(refined.category, cur_attempt, False, base_attempts)
             LOGGER.warning("Item slipped on torso lift for %s (attempt %d, theta=%.0f deg); retrying", refined.category, attempt_idx + 1, theta_deg)
 
         if not grabbed:
+            self.memory.record_item_miss(item.category, item.grasp_xyz_m[0], item.grasp_xyz_m[1])
             await self.move_gripper_base(*CARRY_POSE_MM, base_mm, step_label="carry-after-miss")
             return False
 
@@ -892,7 +996,10 @@ class TiagoTrashCollector:
         self._max_abs_y_m = 0.0
         errors: List[str] = []
         self._last_pose = None
+        self._safety_enabled = True
+        self.memory = GraspMemory()  # no cross-run state
         aborted = False
+        recoveries = 0
 
         # 1. Onboard head-cam RGB-D scan (zero ground-truth cheating)
         detected = await self.scan_sidewalk(expected_count=target_count)
@@ -923,8 +1030,10 @@ class TiagoTrashCollector:
             except SafetyAbort as exc:
                 LOGGER.error("SAFETY ABORT while collecting %s: %s", item.category, exc)
                 errors.append(f"SAFETY ABORT: {exc}")
-                aborted = True
-                break
+                recoveries += 1
+                if recoveries > MAX_FLING_RECOVERIES or not await self.recover_to_sidewalk():
+                    aborted = True
+                    break
             except Exception as exc:
                 LOGGER.exception("Failed collecting %s", item.category)
                 errors.append(f"{item.category} error: {exc}")
@@ -948,13 +1057,15 @@ class TiagoTrashCollector:
                     attempted += 1
                     try:
                         if await self.pick_and_bin_one(
-                            item, simulate_failure=False, deadline=t0 + max_duration_s - 60.0
+                            item, simulate_failure=False, deadline=t0 + max_duration_s - 60.0, use_memory_skip=False
                         ):
                             picked += 1
                     except SafetyAbort as exc:
                         LOGGER.error("SAFETY ABORT in recovery: %s", exc)
                         errors.append(f"SAFETY ABORT: {exc}")
-                        break
+                        recoveries += 1
+                        if recoveries > MAX_FLING_RECOVERIES or not await self.recover_to_sidewalk():
+                            break
                     except Exception as exc:
                         LOGGER.exception("Recovery pass failed for %s", item.category)
                         errors.append(f"recovery {item.category} error: {exc}")

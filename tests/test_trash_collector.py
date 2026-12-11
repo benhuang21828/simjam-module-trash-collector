@@ -192,6 +192,8 @@ def _bare_collector(readings):
     c._max_abs_y_m = 0.0
     c._last_pose = None
     c._allowed_jump_m = 0.6
+    c._safety_enabled = True
+    c._last_good_pose = (0.0, 0.0, 0.0)
     return c
 
 
@@ -226,7 +228,7 @@ def test_order_queue_priority():
 
     items = [N(category="snack_carton", grasp_xyz_m=(0.9, 0, 0)), N(category="coffee_cup", grasp_xyz_m=(1.0, 0, 0)),
              N(category="soda_can", grasp_xyz_m=(2.0, 0, 0)), N(category="water_bottle", grasp_xyz_m=(1.2, 0, 0))]
-    assert [i.category for i in order_queue(items)] == ["water_bottle", "soda_can", "coffee_cup"]  # cartons skipped
+    assert [i.category for i in order_queue(items)] == ["soda_can", "water_bottle", "coffee_cup"]  # cartons skipped, nearest bin first
 
 
 def test_choose_safe_heading_turns_away_from_curb():
@@ -254,3 +256,24 @@ def test_abort_envelope_is_wide():
 
     c = _bare_collector([(2.8, 0.0, 0.0)])
     assert asyncio.run(c.get_base_pose_m_rad())[0] == 2.8  # edge approach is no longer an abort
+
+
+def test_grasp_memory():
+    from trash_generator.collector import GraspMemory, grasp_attempts
+
+    base = grasp_attempts("coffee_cup", False, 0.0)  # [(0,0,0), (0,-12,0)]
+    m = GraspMemory()
+    assert m.ordered_attempts("coffee_cup", base) == base
+    m.record("coffee_cup", base[1], True, base)
+    assert m.ordered_attempts("coffee_cup", base)[0] == base[1]
+    m.record("coffee_cup", base[0], False, base)
+    m.record("coffee_cup", base[0], False, base)
+    assert m.ordered_attempts("coffee_cup", base) == [base[1]]
+    assert m.ordered_attempts("soda_can", base) == base  # per category
+    assert not m.should_skip_item("coffee_cup", 1.0, 0.3)
+    m.record_item_miss("coffee_cup", 1.0, 0.3)
+    m.record_item_miss("coffee_cup", 1.01, 0.3)
+    assert m.should_skip_item("coffee_cup", 1.0, 0.3)
+    assert not m.should_skip_item("coffee_cup", 2.0, 0.3)
+    # a fresh memory (new run) forgets everything
+    assert GraspMemory().ordered_attempts("coffee_cup", base) == base
