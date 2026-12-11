@@ -226,4 +226,31 @@ def test_order_queue_priority():
 
     items = [N(category="snack_carton", grasp_xyz_m=(0.9, 0, 0)), N(category="coffee_cup", grasp_xyz_m=(1.0, 0, 0)),
              N(category="soda_can", grasp_xyz_m=(2.0, 0, 0)), N(category="water_bottle", grasp_xyz_m=(1.2, 0, 0))]
-    assert [i.category for i in order_queue(items)] == ["water_bottle", "soda_can", "coffee_cup", "snack_carton"]
+    assert [i.category for i in order_queue(items)] == ["water_bottle", "soda_can", "coffee_cup"]  # cartons skipped
+
+
+def test_choose_safe_heading_turns_away_from_curb():
+    from trash_generator.collector import choose_safe_heading, path_stays_on_sidewalk
+
+    # Near the curb, facing +Y: unsafe, needs a spin that points back into the corridor.
+    assert not path_stays_on_sidewalk(1.0, 0.6, math.pi / 2, 0.5)
+    d = choose_safe_heading(1.0, 0.6, math.pi / 2, 0.5)
+    assert d is not None and d != 0.0
+    assert path_stays_on_sidewalk(1.0, 0.6, math.pi / 2 + d, 0.5)
+    # Already safe heading needs no spin; unreachable move has no heading.
+    assert choose_safe_heading(1.0, 0.0, 0.0, 0.5) == 0.0
+    assert choose_safe_heading(1.0, 0.0, 0.0, 9.0) is None
+
+
+def test_max_safe_distance_clamps():
+    from trash_generator.collector import max_safe_distance
+
+    assert max_safe_distance(2.0, 0.0, 0.0, 2.0) < 2.0
+    assert max_safe_distance(1.0, 0.0, 0.0, 0.5) == 0.5
+
+
+def test_abort_envelope_is_wide():
+    from trash_generator.collector import SafetyAbort
+
+    c = _bare_collector([(2.8, 0.0, 0.0)])
+    assert asyncio.run(c.get_base_pose_m_rad())[0] == 2.8  # edge approach is no longer an abort

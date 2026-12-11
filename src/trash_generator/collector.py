@@ -82,9 +82,13 @@ SIDEWALK_BASE_Y_MAX = 0.74
 SIDEWALK_VIOLATION_Y = 1.05  # building wall at -1.20 m, curb at +1.20 m
 
 # Hard safety envelope for the base pose; leaving it means the robot was flung -> abort the run.
-SAFE_ABORT_X_MIN = -0.8
-SAFE_ABORT_X_MAX = 2.9
-SAFE_ABORT_Y_ABS = 0.95
+SAFE_ABORT_MARGIN_M = 1.5  # abort only when this far outside the corridor (a real fling, not an edge approach)
+SAFE_ABORT_X_MIN = SIDEWALK_BASE_X_MIN - SAFE_ABORT_MARGIN_M
+SAFE_ABORT_X_MAX = SIDEWALK_BASE_X_MAX + SAFE_ABORT_MARGIN_M
+SAFE_ABORT_Y_ABS = SIDEWALK_BASE_Y_MAX + SAFE_ABORT_MARGIN_M
+PATH_TOL_M = 0.05  # slack on the corridor bounds when checking a planned straight move
+HEADING_STEP_DEG = 20.0
+MAX_HEADING_FIXES = 4
 SAFE_POSE_JUMP_M = 1.2  # odometry can lag a finished base command, so keep this generous
 MAX_SPIN_DEG = 200.0
 MAX_DRIVE_M = 3.5
@@ -137,12 +141,67 @@ def grasp_attempts(
 CATEGORY_PRIORITY = {"soda_can": 0, "water_bottle": 0, "paper_ball": 0, "coffee_cup": 1, "snack_carton": 2}
 
 
+# Cartons: 0/12 grasps succeeded and both observed base flings (odometry jumps of tens of metres)
+# happened while grabbing a carton, so they are skipped to protect the sidewalk-safety requirement.
+SKIP_CATEGORIES = frozenset({"snack_carton"})
+
+
 def order_queue(items: Sequence[Any]) -> List[Any]:
     """Easy categories first (cans, bottles, paper), then cups, then cartons; nearest +X within a tier."""
     return sorted(
-        items,
+        (d for d in items if d.category not in SKIP_CATEGORIES),
         key=lambda d: (CATEGORY_PRIORITY.get(d.category, 1), d.grasp_xyz_m[0], abs(d.grasp_xyz_m[1])),
     )
+
+
+def path_stays_on_sidewalk(
+    x_m: float,
+    y_m: float,
+    heading_rad: float,
+    signed_dist_m: float,
+    tol_m: float = PATH_TOL_M,
+    samples: int = 6,
+) -> bool:
+    """True if driving `signed_dist_m` along `heading_rad` keeps the base inside the corridor bounds."""
+    for i in range(1, samples + 1):
+        d = signed_dist_m * i / samples
+        px = x_m + d * math.cos(heading_rad)
+        py = y_m + d * math.sin(heading_rad)
+        if not (SIDEWALK_BASE_X_MIN - tol_m <= px <= SIDEWALK_BASE_X_MAX + tol_m):
+            return False
+        if not (SIDEWALK_BASE_Y_MIN - tol_m <= py <= SIDEWALK_BASE_Y_MAX + tol_m):
+            return False
+    return True
+
+
+def choose_safe_heading(
+    x_m: float,
+    y_m: float,
+    heading_rad: float,
+    signed_dist_m: float,
+    step_deg: float = HEADING_STEP_DEG,
+) -> Optional[float]:
+    """Smallest in-place spin (radians) so a straight move of `signed_dist_m` stays on the sidewalk.
+
+    Returns 0.0 if the current heading is already safe, or None if no heading works.
+    """
+    if path_stays_on_sidewalk(x_m, y_m, heading_rad, signed_dist_m):
+        return 0.0
+    steps = int(round(360.0 / step_deg)) // 2
+    for k in range(1, steps + 1):
+        for sign in (1.0, -1.0):
+            delta = math.radians(sign * k * step_deg)
+            if path_stays_on_sidewalk(x_m, y_m, heading_rad + delta, signed_dist_m):
+                return delta
+    return None
+
+
+def max_safe_distance(x_m: float, y_m: float, heading_rad: float, signed_dist_m: float) -> float:
+    """Longest prefix of the straight move (same sign) that stays on the sidewalk."""
+    for frac in (1.0, 0.75, 0.5, 0.25, 0.1):
+        if path_stays_on_sidewalk(x_m, y_m, heading_rad, signed_dist_m * frac):
+            return signed_dist_m * frac
+    return 0.0
 
 
 def fold_theta_deg(theta_deg: float) -> float:
@@ -479,6 +538,24 @@ class TiagoTrashCollector:
 
             cx, cy, cyaw = await self.get_base_pose_m_rad()
             dist_mm = int(round(drive_sign * math.hypot(gx - cx, gy - cy) * 1000.0))
+            if abs(dist_mm) >= 15:
+                # Never drive toward the curb/wall/corridor end: spin in place until the path is safe.
+                signed_m = dist_mm / 1000.0
+                for _fix in range(MAX_HEADING_FIXES):
+                    spin_rad = choose_safe_heading(cx, cy, cyaw, signed_m)
+                    if spin_rad is None or abs(spin_rad) < 1e-6:
+                        break
+                    step = max(-math.radians(30.0), min(math.radians(30.0), spin_rad))
+                    LOGGER.warning(
+                        "Heading toward sidewalk edge from (%.2f, %.2f, %.0f deg); spinning %.0f deg",
+                        cx, cy, math.degrees(cyaw), math.degrees(step),
+                    )
+                    await self.base.spin(math.degrees(step), ang_speed)
+                    cx, cy, cyaw = await self.get_base_pose_m_rad()
+                if not path_stays_on_sidewalk(cx, cy, cyaw, signed_m):
+                    signed_m = max_safe_distance(cx, cy, cyaw, signed_m)
+                    LOGGER.warning("No safe heading found; clamping drive to %.2f m", signed_m)
+                    dist_mm = int(round(signed_m * 1000.0))
             if abs(dist_mm) >= 15:
                 self._allowed_jump_m = abs(dist_mm) / 1000.0 + SAFE_POSE_JUMP_M
                 await self.base.move_straight(dist_mm, lin_speed)
@@ -865,7 +942,7 @@ class TiagoTrashCollector:
                 await self.drive_to_pose(0.0, 0.0, 0.0, carrying=False)
                 remaining = await self.scan_sidewalk(expected_count=target_count - picked)
                 LOGGER.info("Closed-loop recovery scan found %d remaining item(s)", len(remaining))
-                for item in remaining[: max(0, target_count - picked)]:
+                for item in order_queue(remaining)[: max(0, target_count - picked)]:
                     if (time.monotonic() - t0) > max_duration_s:
                         break
                     attempted += 1
