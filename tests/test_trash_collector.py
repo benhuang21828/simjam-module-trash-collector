@@ -277,3 +277,13 @@ def test_grasp_memory():
     assert not m.should_skip_item("coffee_cup", 2.0, 0.3)
     # a fresh memory (new run) forgets everything
     assert GraspMemory().ordered_attempts("coffee_cup", base) == base
+
+
+def test_pass_threshold_7_of_10():
+    from trash_generator.collector import compute_required_binned
+
+    assert compute_required_binned(10) == 7
+    assert compute_required_binned(1) == 1
+    assert compute_required_binned(5) == 4
+    assert compute_required_binned(10, 8) == 8
+    assert compute_required_binned(3, 7) == 3

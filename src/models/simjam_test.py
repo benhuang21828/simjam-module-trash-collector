@@ -72,6 +72,7 @@ class SimJamTest(Generic, EasyResource):
     generator: TrashGenerator
     collector: TiagoTrashCollector
     default_target_count: int = 10
+    default_min_pass_binned: Optional[int] = None
     default_seed: int = 42
     last_result: Optional[Dict[str, Any]] = None
 
@@ -132,6 +133,8 @@ class SimJamTest(Generic, EasyResource):
             LOGGER.warning("Right arm %r not available; it will not be parked between picks", right_arm_name)
 
         self.default_target_count = int(attrs.get("target_count", 10))
+        raw_min_pass = attrs.get("min_pass_binned")
+        self.default_min_pass_binned = int(raw_min_pass) if raw_min_pass is not None else None
         self.default_seed = int(attrs.get("seed", 42))
         prop_names: List[str] = [str(p) for p in attrs.get("trash_props", DEFAULT_TRASH_PROPS)]
 
@@ -181,13 +184,16 @@ class SimJamTest(Generic, EasyResource):
         self,
         *,
         target_count: Optional[int] = None,
+        min_pass_binned: Optional[int] = None,
         simulate_failure: bool = False,
         max_duration_s: float = 480.0,
     ) -> Dict[str, Any]:
         """Execute one full closed-loop sidewalk trash collection attempt and grade it."""
         count = int(target_count) if target_count is not None else self.default_target_count
+        req_binned = min_pass_binned if min_pass_binned is not None else self.default_min_pass_binned
         report = await self.collector.run_collection(
             target_count=count,
+            min_pass_binned=req_binned,
             simulate_failure=simulate_failure,
             max_duration_s=max_duration_s,
         )
@@ -197,6 +203,7 @@ class SimJamTest(Generic, EasyResource):
         self,
         *,
         target_count: Optional[int] = None,
+        min_pass_binned: Optional[int] = None,
         simulate_failure: bool = False,
         max_duration_s: float = 480.0,
     ) -> Dict[str, Any]:
@@ -205,6 +212,7 @@ class SimJamTest(Generic, EasyResource):
         try:
             result = await self.run_task(
                 target_count=target_count,
+                min_pass_binned=min_pass_binned,
                 simulate_failure=simulate_failure,
                 max_duration_s=max_duration_s,
             )
@@ -244,10 +252,16 @@ class SimJamTest(Generic, EasyResource):
                 if "target_count" in command and command["target_count"] is not None
                 else None
             )
+            min_pass_binned = (
+                int(command["min_pass_binned"])
+                if "min_pass_binned" in command and command["min_pass_binned"] is not None
+                else None
+            )
             simulate_failure = bool(command.get("simulate_failure", False))
             max_duration_s = float(command.get("max_duration_s", 480.0))
             return await self.run(
                 target_count=target_count,
+                min_pass_binned=min_pass_binned,
                 simulate_failure=simulate_failure,
                 max_duration_s=max_duration_s,
             )

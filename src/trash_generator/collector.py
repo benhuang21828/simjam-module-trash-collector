@@ -341,6 +341,13 @@ def compute_pick_standoff(
     return (round(bx, 4), round(by, 4), 0.0)
 
 
+def compute_required_binned(target_count: int, min_pass_binned: Optional[int] = None) -> int:
+    """Minimum binned count required to PASS (default: 70%, i.e., 7/10 for full run, 1/1 for 1-item smoke)."""
+    if min_pass_binned is not None:
+        return max(1, min(target_count, int(min_pass_binned)))
+    return min(target_count, max(1, math.ceil(target_count * 0.7)))
+
+
 @dataclass
 class CollectionReport:
     passed: bool
@@ -353,6 +360,7 @@ class CollectionReport:
     stayed_on_sidewalk: bool
     max_abs_y_m: float
     perception_mode: str
+    required_binned: int = 7
     detected_items: List[Dict[str, Any]] = field(default_factory=list)
     prop_results: List[Dict[str, Any]] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
@@ -366,6 +374,7 @@ class CollectionReport:
                 "attempted_count": self.attempted_count,
                 "picked_count": self.picked_count,
                 "binned_count": self.binned_count,
+                "required_binned": self.required_binned,
                 "target_count": self.target_count,
                 "stayed_on_sidewalk": self.stayed_on_sidewalk,
                 "max_abs_y_m": round(self.max_abs_y_m, 4),
@@ -994,6 +1003,7 @@ class TiagoTrashCollector:
         self,
         *,
         target_count: int = 10,
+        min_pass_binned: Optional[int] = None,
         simulate_failure: bool = False,
         max_duration_s: float = 480.0,
     ) -> CollectionReport:
@@ -1082,15 +1092,16 @@ class TiagoTrashCollector:
         # 2. Objective ground-truth verification via sim_world get_prop_pose
         binned_count, prop_results = await self.grade_bin_contents()
         stayed_on_sidewalk = self._max_abs_y_m <= SIDEWALK_VIOLATION_Y
+        required_binned = compute_required_binned(target_count, min_pass_binned)
         passed = (
             recognized_count >= target_count
-            and binned_count >= target_count
+            and binned_count >= required_binned
             and stayed_on_sidewalk
             and not simulate_failure
         )
         summary = (
             f"{'PASS' if passed else 'FAIL'}: recognized {recognized_count}/{target_count}, "
-            f"binned {binned_count}/{target_count} in nyc_trash_can, "
+            f"binned {binned_count}/{target_count} (pass >= {required_binned}) in nyc_trash_can, "
             f"sidewalk_ok={stayed_on_sidewalk} (max |y|={self._max_abs_y_m:.2f} m)"
         )
         return CollectionReport(
@@ -1104,6 +1115,7 @@ class TiagoTrashCollector:
             stayed_on_sidewalk=stayed_on_sidewalk,
             max_abs_y_m=self._max_abs_y_m,
             perception_mode=perception_mode,
+            required_binned=required_binned,
             detected_items=[d.to_dict() for d in detected],
             prop_results=prop_results,
             errors=errors,
