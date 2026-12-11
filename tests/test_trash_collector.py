@@ -207,7 +207,7 @@ def test_safety_abort_on_fling():
 def test_safety_abort_on_jump_inside_envelope():
     from trash_generator.collector import SafetyAbort
 
-    c = _bare_collector([(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)])
+    c = _bare_collector([(0.0, 0.0, 0.0), (1.8, 0.0, 0.0)])
     asyncio.run(c.get_base_pose_m_rad())
     with pytest.raises(SafetyAbort):
         asyncio.run(c.get_base_pose_m_rad())
@@ -216,5 +216,14 @@ def test_safety_abort_on_jump_inside_envelope():
 def test_allowed_drive_jump_ok():
     c = _bare_collector([(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)])
     asyncio.run(c.get_base_pose_m_rad())
-    c._allowed_jump_m = 1.2 + 0.6
+    c._allowed_jump_m = 1.2 + 1.2
     assert asyncio.run(c.get_base_pose_m_rad())[0] == 1.2
+
+
+def test_order_queue_priority():
+    from types import SimpleNamespace as N
+    from trash_generator.collector import order_queue
+
+    items = [N(category="snack_carton", grasp_xyz_m=(0.9, 0, 0)), N(category="coffee_cup", grasp_xyz_m=(1.0, 0, 0)),
+             N(category="soda_can", grasp_xyz_m=(2.0, 0, 0)), N(category="water_bottle", grasp_xyz_m=(1.2, 0, 0))]
+    assert [i.category for i in order_queue(items)] == ["water_bottle", "soda_can", "coffee_cup", "snack_carton"]

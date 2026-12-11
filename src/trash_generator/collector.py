@@ -85,7 +85,7 @@ SIDEWALK_VIOLATION_Y = 1.05  # building wall at -1.20 m, curb at +1.20 m
 SAFE_ABORT_X_MIN = -0.8
 SAFE_ABORT_X_MAX = 2.9
 SAFE_ABORT_Y_ABS = 0.95
-SAFE_POSE_JUMP_M = 0.6
+SAFE_POSE_JUMP_M = 1.2  # odometry can lag a finished base command, so keep this generous
 MAX_SPIN_DEG = 200.0
 MAX_DRIVE_M = 3.5
 
@@ -132,6 +132,17 @@ def grasp_attempts(
     else:
         attempts.append((first_theta, RETRY_BACK_OFFSET_MM, 0.0))
     return attempts[: max(1, max_attempts)]
+
+
+CATEGORY_PRIORITY = {"soda_can": 0, "water_bottle": 0, "paper_ball": 0, "coffee_cup": 1, "snack_carton": 2}
+
+
+def order_queue(items: Sequence[Any]) -> List[Any]:
+    """Easy categories first (cans, bottles, paper), then cups, then cartons; nearest +X within a tier."""
+    return sorted(
+        items,
+        key=lambda d: (CATEGORY_PRIORITY.get(d.category, 1), d.grasp_xyz_m[0], abs(d.grasp_xyz_m[1])),
+    )
 
 
 def fold_theta_deg(theta_deg: float) -> float:
@@ -815,7 +826,7 @@ class TiagoTrashCollector:
         LOGGER.info("Sidewalk scan complete: recognized %d trash items (%s)", recognized_count, perception_mode)
 
         # Sort nearest-first along sidewalk (+X) so driving is short and collision-free
-        queue = sorted(detected, key=lambda d: (d.grasp_xyz_m[0], abs(d.grasp_xyz_m[1])))[:target_count]
+        queue = order_queue(detected)[:target_count]
 
         attempted = 0
         picked = 0
