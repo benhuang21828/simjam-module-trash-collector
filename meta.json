@@ -1,14 +1,14 @@
 {
   "$schema": "https://dl.viam.dev/module.schema.json",
-  "module_id": "hackathons:simjam-template",
+  "module_id": "hackathons:trash-collector-sim",
   "visibility": "public",
-  "url": "https://github.com/viam-devrel/simjam-module-template",
-  "description": "TODO: one sentence on what your simulation does.",
+  "url": "https://github.com/benhuang21828/simjam-module-trash-collector",
+  "description": "Autonomous TIAGo++ NYC sidewalk trash collector in Viam Isaac Sim with onboard RGB-D perception, procedural synthetic trash generation, and closed-loop pick-and-bin verification.",
   "markdown_link": "README.md",
   "models": [
     {
       "api": "rdk:service:generic",
-      "model": "hackathons:simjam-template:simjam-test",
+      "model": "hackathons:trash-collector-sim:simjam-test",
       "markdown_link": "README.md",
       "short_description": "Resets the scene and runs the task once."
     }

@@ -10,6 +10,6 @@ if ! $PYTHON -m pip install pyinstaller -Uqq; then
     exit 1
 fi
 
-$PYTHON -m PyInstaller --onefile --collect-all viam --hidden-import="googleapiclient" src/main.py
+$PYTHON -m PyInstaller --onefile --paths=src --collect-all viam --hidden-import="googleapiclient" --hidden-import="PIL" --hidden-import="PIL.Image" src/main.py
 
 tar -czvf dist/archive.tar.gz meta.json ./dist/main

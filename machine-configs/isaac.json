@@ -1,33 +1,1106 @@
 {
+  "components": [
+    {
+      "api": "rdk:component:generic",
+      "attributes": {
+        "dome_light": true,
+        "isaac_default_environment": false,
+        "lighting": {
+          "keep_default_light": true,
+          "lights": [
+            {
+              "color": [
+                0.9,
+                0.88,
+                0.84
+              ],
+              "direction": [
+                0.15,
+                -0.55,
+                -0.82
+              ],
+              "position": [
+                1.7,
+                4.5,
+                6
+              ],
+              "shadows": true,
+              "type": "directional"
+            }
+          ]
+        },
+        "props": [
+          {
+            "color": [
+              0.72,
+              0.72,
+              0.69
+            ],
+            "dynamic_friction": 1,
+            "fixed": true,
+            "name": "sidewalk",
+            "position": [
+              1.7,
+              0,
+              -0.075
+            ],
+            "scale": [
+              5.4,
+              2.4,
+              0.15
+            ],
+            "size": 1,
+            "static_friction": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.82,
+              0.82,
+              0.78
+            ],
+            "fixed": true,
+            "name": "sidewalk_curb",
+            "position": [
+              1.7,
+              1.24,
+              -0.075
+            ],
+            "scale": [
+              5.4,
+              0.08,
+              0.15
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.16,
+              0.17,
+              0.19
+            ],
+            "dynamic_friction": 1,
+            "fixed": true,
+            "name": "street_asphalt",
+            "position": [
+              1.7,
+              3.53,
+              -0.22
+            ],
+            "scale": [
+              5.4,
+              4.5,
+              0.2
+            ],
+            "size": 1,
+            "static_friction": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.95,
+              0.75,
+              0.1
+            ],
+            "fixed": true,
+            "name": "street_yellow_line_1",
+            "position": [
+              1.7,
+              2.9,
+              -0.118
+            ],
+            "scale": [
+              5.4,
+              0.07,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.95,
+              0.75,
+              0.1
+            ],
+            "fixed": true,
+            "name": "street_yellow_line_2",
+            "position": [
+              1.7,
+              3.06,
+              -0.118
+            ],
+            "scale": [
+              5.4,
+              0.07,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.92,
+              0.92,
+              0.9
+            ],
+            "fixed": true,
+            "name": "crosswalk_stripe_1",
+            "position": [
+              3.85,
+              1.75,
+              -0.118
+            ],
+            "scale": [
+              0.85,
+              0.34,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.92,
+              0.92,
+              0.9
+            ],
+            "fixed": true,
+            "name": "crosswalk_stripe_2",
+            "position": [
+              3.85,
+              2.45,
+              -0.118
+            ],
+            "scale": [
+              0.85,
+              0.34,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.92,
+              0.92,
+              0.9
+            ],
+            "fixed": true,
+            "name": "crosswalk_stripe_3",
+            "position": [
+              3.85,
+              3.15,
+              -0.118
+            ],
+            "scale": [
+              0.85,
+              0.34,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.92,
+              0.92,
+              0.9
+            ],
+            "fixed": true,
+            "name": "crosswalk_stripe_4",
+            "position": [
+              3.85,
+              3.85,
+              -0.118
+            ],
+            "scale": [
+              0.85,
+              0.34,
+              0.004
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.56,
+              0.25,
+              0.18
+            ],
+            "fixed": true,
+            "name": "nyc_building",
+            "position": [
+              1.7,
+              -1.9,
+              1.6
+            ],
+            "scale": [
+              5.4,
+              1.4,
+              3.2
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.36,
+              0.35,
+              0.34
+            ],
+            "fixed": true,
+            "name": "building_base_trim",
+            "position": [
+              1.7,
+              -1.19,
+              0.18
+            ],
+            "scale": [
+              5.4,
+              0.04,
+              0.36
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.14,
+              0.22,
+              0.3
+            ],
+            "fixed": true,
+            "name": "storefront_window_left",
+            "position": [
+              0.35,
+              -1.19,
+              1.35
+            ],
+            "scale": [
+              1.4,
+              0.04,
+              1.25
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.24,
+              0.15,
+              0.1
+            ],
+            "fixed": true,
+            "name": "storefront_door",
+            "position": [
+              1.7,
+              -1.185,
+              1.05
+            ],
+            "scale": [
+              0.9,
+              0.04,
+              2.1
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.14,
+              0.22,
+              0.3
+            ],
+            "fixed": true,
+            "name": "storefront_window_right",
+            "position": [
+              3.05,
+              -1.19,
+              1.35
+            ],
+            "scale": [
+              1.4,
+              0.04,
+              1.25
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.38,
+              0.2
+            ],
+            "fixed": true,
+            "name": "storefront_awning",
+            "position": [
+              1.7,
+              -0.98,
+              2.35
+            ],
+            "scale": [
+              4.4,
+              0.45,
+              0.14
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.42,
+              0.2
+            ],
+            "fixed": true,
+            "name": "trash_can_floor",
+            "position": [
+              3,
+              0.65,
+              0.015
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.03
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.42,
+              0.2
+            ],
+            "fixed": true,
+            "name": "trash_can_wall_west",
+            "position": [
+              2.765,
+              0.65,
+              0.3
+            ],
+            "scale": [
+              0.03,
+              0.5,
+              0.6
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.42,
+              0.2
+            ],
+            "fixed": true,
+            "name": "trash_can_wall_east",
+            "position": [
+              3.235,
+              0.65,
+              0.3
+            ],
+            "scale": [
+              0.03,
+              0.5,
+              0.6
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.42,
+              0.2
+            ],
+            "fixed": true,
+            "name": "trash_can_wall_south",
+            "position": [
+              3,
+              0.415,
+              0.3
+            ],
+            "scale": [
+              0.44,
+              0.03,
+              0.6
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "color": [
+              0.12,
+              0.42,
+              0.2
+            ],
+            "fixed": true,
+            "name": "trash_can_wall_north",
+            "position": [
+              3,
+              0.885,
+              0.3
+            ],
+            "scale": [
+              0.44,
+              0.03,
+              0.6
+            ],
+            "size": 1,
+            "type": "cube",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.1055,
+              "radius": 0.0292,
+              "type": "capsule"
+            },
+            "color": [
+              0.1,
+              0.36,
+              0.82
+            ],
+            "mass": 0.0729,
+            "name": "trash_soda_can_00",
+            "orientation_wxyz": [
+              0.634121,
+              0,
+              0,
+              -0.773234
+            ],
+            "position": [
+              1.4612,
+              -0.7417,
+              0.0567
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_soda_can_00.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.1386,
+              "radius": 0.0257,
+              "type": "capsule"
+            },
+            "color": [
+              0.55,
+              0.18,
+              0.72
+            ],
+            "mass": 0.1243,
+            "name": "trash_water_bottle_01",
+            "orientation_wxyz": [
+              0.336393,
+              0.621964,
+              0.336393,
+              -0.621964
+            ],
+            "position": [
+              1.1979,
+              -0.4394,
+              0.0277
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_water_bottle_01.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.1055,
+              "radius": 0.0274,
+              "type": "capsule"
+            },
+            "color": [
+              0.64,
+              0.48,
+              0.32
+            ],
+            "mass": 0.0465,
+            "name": "trash_coffee_cup_02",
+            "orientation_wxyz": [
+              0.968207,
+              0,
+              0,
+              -0.250151
+            ],
+            "position": [
+              1.985,
+              0.3186,
+              0.0567
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_coffee_cup_02.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "size": [
+                0.0457,
+                0.0564,
+                0.0818
+              ],
+              "type": "box"
+            },
+            "color": [
+              0.8,
+              0.32,
+              0.22
+            ],
+            "mass": 0.1073,
+            "name": "trash_snack_carton_03",
+            "orientation_wxyz": [
+              0.946727,
+              0,
+              0,
+              -0.322039
+            ],
+            "position": [
+              1.2688,
+              0.2467,
+              0.0449
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_snack_carton_03.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "radius": 0.0236,
+              "type": "sphere"
+            },
+            "color": [
+              0.92,
+              0.9,
+              0.84
+            ],
+            "mass": 0.0547,
+            "name": "trash_paper_ball_04",
+            "orientation_wxyz": [
+              0.99298,
+              0,
+              0,
+              -0.118285
+            ],
+            "position": [
+              1.6612,
+              -0.4066,
+              0.0276
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_paper_ball_04.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.1082,
+              "radius": 0.0298,
+              "type": "capsule"
+            },
+            "color": [
+              0.12,
+              0.68,
+              0.28
+            ],
+            "mass": 0.0825,
+            "name": "trash_soda_can_05",
+            "orientation_wxyz": [
+              0.67009,
+              -0.225785,
+              0.67009,
+              0.225785
+            ],
+            "position": [
+              0.8936,
+              -0.1892,
+              0.0318
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_soda_can_05.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.1685,
+              "radius": 0.0258,
+              "type": "capsule"
+            },
+            "color": [
+              0.84,
+              0.12,
+              0.14
+            ],
+            "mass": 0.0919,
+            "name": "trash_water_bottle_06",
+            "orientation_wxyz": [
+              0.572898,
+              0,
+              0,
+              0.819627
+            ],
+            "position": [
+              2.153,
+              -0.7832,
+              0.0883
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_water_bottle_06.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "length": 0.104,
+              "radius": 0.0289,
+              "type": "capsule"
+            },
+            "color": [
+              0.16,
+              0.48,
+              0.3
+            ],
+            "mass": 0.0622,
+            "name": "trash_coffee_cup_07",
+            "orientation_wxyz": [
+              0.893792,
+              0,
+              0,
+              0.448483
+            ],
+            "position": [
+              1.1856,
+              0.6892,
+              0.056
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_coffee_cup_07.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "size": [
+                0.0549,
+                0.0589,
+                0.0811
+              ],
+              "type": "box"
+            },
+            "color": [
+              0.8,
+              0.32,
+              0.22
+            ],
+            "mass": 0.1278,
+            "name": "trash_snack_carton_08",
+            "orientation_wxyz": [
+              0.992512,
+              0,
+              0,
+              0.122145
+            ],
+            "position": [
+              0.9587,
+              0.387,
+              0.0446
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_snack_carton_08.usda",
+            "world_state": true
+          },
+          {
+            "collider": {
+              "radius": 0.0226,
+              "type": "sphere"
+            },
+            "color": [
+              0.95,
+              0.9,
+              0.72
+            ],
+            "mass": 0.0473,
+            "name": "trash_paper_ball_09",
+            "orientation_wxyz": [
+              0.986665,
+              0,
+              0,
+              0.162763
+            ],
+            "position": [
+              2.4498,
+              -0.1939,
+              0.0266
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.trash-assets}/trash_paper_ball_09.usda",
+            "world_state": true
+          }
+        ],
+        "world_state_sync_hz": 1
+      },
+      "model": "viam-labs:isaac-sim:world",
+      "name": "sim_world"
+    },
+    {
+      "api": "rdk:component:camera",
+      "attributes": {
+        "target": [
+          1.45,
+          -0.25,
+          0.55
+        ],
+        "world": "sim_world"
+      },
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 2500,
+          "y": 2500,
+          "z": 1800
+        }
+      },
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "scene-cam"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "end_effector_prim": "/World/tiago/base_link",
+        "joint_names": [
+          "base_x_joint",
+          "base_y_joint",
+          "base_yaw_joint"
+        ],
+        "prim_path": "/World/tiago",
+        "urdf_fix_base": true,
+        "usd_path": "${packages.archive.isaac-tiago-dual-urdf}/tiago.urdf",
+        "visual_models": true,
+        "world": "sim_world"
+      },
+      "frame": {
+        "parent": "world"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "tiago"
+    },
+    {
+      "api": "rdk:component:base",
+      "attributes": {
+        "max_angular_rps": 1.2,
+        "max_linear_mps": 0.6,
+        "planar_joints": [
+          "base_x_joint",
+          "base_y_joint",
+          "base_yaw_joint"
+        ],
+        "prim_path": "/World/tiago",
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "parent": "world"
+      },
+      "model": "viam-labs:isaac-sim:base",
+      "name": "tiago-base"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "end_effector_prim": "/World/tiago/torso_lift_link",
+        "joint_names": [
+          "torso_lift_joint"
+        ],
+        "prim_path": "/World/tiago",
+        "visual_models": true,
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "parent": "tiago-base"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "tiago-torso"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "end_effector_prim": "/World/tiago/arm_left_7_link",
+        "initial_joint_positions_deg": [
+          -6.9,
+          81.4,
+          81.4,
+          126.6,
+          -6.3,
+          -54.4,
+          106.6
+        ],
+        "joint_names": [
+          "arm_left_1_joint",
+          "arm_left_2_joint",
+          "arm_left_3_joint",
+          "arm_left_4_joint",
+          "arm_left_5_joint",
+          "arm_left_6_joint",
+          "arm_left_7_joint"
+        ],
+        "max_joint_deg_s": 75,
+        "planning_geometry": "mesh",
+        "prim_path": "/World/tiago",
+        "visual_models": true,
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "parent": "tiago-torso"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "tiago-left-arm"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "end_effector_prim": "/World/tiago/arm_right_7_link",
+        "initial_joint_positions_deg": [
+          -6.9,
+          81.4,
+          81.4,
+          126.6,
+          -6.3,
+          -54.4,
+          106.6
+        ],
+        "joint_names": [
+          "arm_right_1_joint",
+          "arm_right_2_joint",
+          "arm_right_3_joint",
+          "arm_right_4_joint",
+          "arm_right_5_joint",
+          "arm_right_6_joint",
+          "arm_right_7_joint"
+        ],
+        "max_joint_deg_s": 75,
+        "planning_geometry": "mesh",
+        "prim_path": "/World/tiago",
+        "visual_models": true,
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "parent": "tiago-torso"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "tiago-right-arm"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "end_effector_prim": "/World/tiago/head_2_link",
+        "joint_names": [
+          "head_1_joint",
+          "head_2_joint"
+        ],
+        "prim_path": "/World/tiago",
+        "visual_models": true,
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "parent": "tiago-torso"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "tiago-head"
+    },
+    {
+      "api": "rdk:component:gripper",
+      "attributes": {
+        "arm": "tiago-left-arm",
+        "closed_position": 0,
+        "joint_names": [
+          "gripper_left_left_finger_joint",
+          "gripper_left_right_finger_joint"
+        ],
+        "open_position": 0.045,
+        "position_unit": "m",
+        "world": "sim_world"
+      },
+      "frame": {
+        "orientation": {
+          "type": "ov_degrees",
+          "value": {
+            "th": 0,
+            "x": 0,
+            "y": 0,
+            "z": -1
+          }
+        },
+        "parent": "tiago-left-arm",
+        "translation": {
+          "x": 0,
+          "y": 0,
+          "z": -276.575
+        }
+      },
+      "model": "viam-labs:isaac-sim:gripper",
+      "name": "tiago-left-gripper"
+    },
+    {
+      "api": "rdk:component:gripper",
+      "attributes": {
+        "arm": "tiago-right-arm",
+        "closed_position": 0,
+        "joint_names": [
+          "gripper_right_left_finger_joint",
+          "gripper_right_right_finger_joint"
+        ],
+        "open_position": 0.045,
+        "position_unit": "m",
+        "world": "sim_world"
+      },
+      "frame": {
+        "parent": "tiago-right-arm",
+        "translation": {
+          "x": 0,
+          "y": 0,
+          "z": 276.575
+        }
+      },
+      "model": "viam-labs:isaac-sim:gripper",
+      "name": "tiago-right-gripper"
+    },
+    {
+      "api": "rdk:component:camera",
+      "attributes": {
+        "depth": true,
+        "height": 480,
+        "max_depth_m": 6,
+        "parent_prim": "/World/tiago/head_2_link",
+        "width": 640,
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "frame": {
+        "orientation": {
+          "type": "quaternion",
+          "value": {
+            "w": 0,
+            "x": 0.7071068,
+            "y": 0,
+            "z": 0.7071068
+          }
+        },
+        "parent": "tiago-head",
+        "translation": {
+          "x": 112,
+          "y": 90,
+          "z": 0
+        }
+      },
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "head-cam"
+    },
+    {
+      "api": "rdk:component:movement_sensor",
+      "attributes": {
+        "prim_path": "/World/tiago/base_link",
+        "velocity_frame": "base",
+        "world": "sim_world"
+      },
+      "depends_on": [
+        "tiago"
+      ],
+      "model": "viam-labs:isaac-sim:movement_sensor",
+      "name": "odometry"
+    }
+  ],
+  "fragments": [
+    {
+      "id": "7cd2adb4-38a7-431b-a511-70176b5d9ede"
+    }
+  ],
   "modules": [
     {
-      "type": "registry",
-      "name": "viam-labs_isaac-sim",
       "module_id": "viam-labs:isaac-sim",
+      "name": "viam-labs_isaac-sim",
+      "type": "registry",
       "version": "latest"
     },
     {
       "type": "registry",
-      "name": "hackathons_simjam-template",
-      "module_id": "hackathons:simjam-template",
+      "name": "trash-collector-sim",
+      "module_id": "hackathons:trash-collector-sim",
       "version": "latest"
     }
   ],
-  "components": [
+  "packages": [
     {
-      "name": "sim-world",
-      "api": "rdk:component:generic",
-      "model": "viam-labs:isaac-sim:world",
-      "attributes": {}
+      "name": "isaac-tiago-dual-urdf",
+      "package": "e497f37c-0f94-45d3-9ed8-abee2497fc07/isaac-tiago-dual-urdf",
+      "type": "archive",
+      "version": "latest"
+    },
+    {
+      "name": "trash-assets",
+      "package": "6d6c7293-bc67-43e4-9c8b-31c76aac27d3/trash-assets",
+      "type": "archive",
+      "version": "0.0.1"
     }
   ],
   "services": [
     {
+      "api": "rdk:service:world_state_store",
+      "model": "rdk:builtin:builtin",
+      "name": "world_state_store"
+    },
+    {
       "name": "simjam-test",
       "api": "rdk:service:generic",
-      "model": "hackathons:simjam-template:simjam-test",
+      "model": "hackathons:trash-collector-sim:simjam-test",
       "attributes": {
-        "world": "sim-world"
+        "world": "sim_world",
+        "base": "tiago-base",
+        "odometry": "odometry",
+        "torso": "tiago-torso",
+        "head": "tiago-head",
+        "head_cam": "head-cam",
+        "left_gripper": "tiago-left-gripper",
+        "motion": "builtin",
+        "target_count": 10,
+        "seed": 42
       }
     }
   ]

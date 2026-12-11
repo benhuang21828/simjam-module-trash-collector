@@ -8,8 +8,8 @@
     },
     {
       "type": "registry",
-      "name": "hackathons_simjam-template",
-      "module_id": "hackathons:simjam-template",
+      "name": "hackathons_trash-collector-sim",
+      "module_id": "hackathons:trash-collector-sim",
       "version": "latest"
     }
   ],
@@ -25,7 +25,7 @@
     {
       "name": "simjam-test",
       "api": "rdk:service:generic",
-      "model": "hackathons:simjam-template:simjam-test",
+      "model": "hackathons:trash-collector-sim:simjam-test",
       "attributes": {
         "world": "sim-world"
       }
