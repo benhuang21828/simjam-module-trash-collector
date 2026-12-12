@@ -9,6 +9,12 @@ The official Blooper winner of Sim Jam Hackathon by Viam, built by Bharat Nair, 
 - **Team:** `trash-collector` — Ben Huang, Rena Kim, Bharat Nair (Viam Robot Hackathon: Sim Jam NYC)
 - **Video:** *(recorded at judging table)*
 
+## Demo
+
+![TIAGo++ collecting trash on the NYC sidewalk in Isaac Sim](docs/demo.gif)
+
+*TIAGo++ driving along the NYC sidewalk and picking up trash with its left arm (`scene-cam` recording of the first ~2 minutes of a run in Viam's cloud Isaac Sim).*
+
 ---
 
 ## Run it (under 5 minutes, zero external API keys)
