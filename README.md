@@ -13,7 +13,7 @@ The official Blooper winner of Sim Jam Hackathon by Viam, built by Bharat Nair, 
 
 ![TIAGo++ collecting trash on the NYC sidewalk in Isaac Sim](docs/demo.gif)
 
-*TIAGo++ driving along the NYC sidewalk and picking up trash with its left arm (`scene-cam` recording of the first ~2 minutes of a run in Viam's cloud Isaac Sim).*
+*TIAGo++ driving along the NYC sidewalk, picking up trash with its left arm and carrying it toward the bin (`scene-cam` recording of the first ~3 minutes of a run in Viam's cloud Isaac Sim, sped up about 20x).*
 
 ---
 
